@@ -186,7 +186,6 @@ class PrototypicalNetwork(nn.Module):
         centriods = support_embeddings.reshape(ways, shot, -1).mean(dim=1)
 
         logits = metric(query_embeddings, centriods)
-        logits = torch.exp(logits) / torch.exp(logits).sum(dim=1).unsqueeze(1)
         
         return logits
     
