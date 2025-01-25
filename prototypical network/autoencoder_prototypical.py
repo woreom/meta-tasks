@@ -57,11 +57,41 @@ class PrototypicalAutoencoderNetwork(PrototypicalNetwork):
         
         return logits
 
-    def init_encoder_optimizer(self, autoencoder_lr=1e-6, autoencoder_weight_decay= 1e-8):
+    def init_encoder_optimizer(self, autoencoder_lr=1e-6, autoencoder_weight_decay= 1e-8, train_num_episode=1000, num_epochs=100):
         self.autoencoder.loss = nn.MSELoss()
         self.autoencoder.optimizer = torch.optim.Adam(self.autoencoder.parameters(),
                              lr=autoencoder_lr, 
                              weight_decay=autoencoder_weight_decay)
+        
+        # Separate parameter groups for encoder and decoder
+        self.autoencoder.optimizer = optim.AdamW([
+            {
+                'params': self.autoencoder.encoder.parameters(),
+                'lr': autoencoder_lr * 0.1,  # Lower LR for pretrained encoder
+                'weight_decay': 0.01,  # Stronger regularization for encoder
+            },
+            {
+                'params': self.autoencoder.decoder.parameters(),
+                'lr': autoencoder_lr,  # Higher LR for decoder
+                'weight_decay': 0.001,  # Less regularization for decoder
+            }
+        ], eps=1e-8, betas=(0.9, 0.999))
+
+        # Cosine scheduler with warmup
+        num_training_steps = num_epochs * train_num_episode
+        num_warmup_steps = num_training_steps // 10  # 10% warmup
+        
+        self.autoencoder.scheduler = torch.optim.lr_scheduler.OneCycleLR(
+            self.autoencoder.optimizer,
+            max_lr=[autoencoder_lr * 0.1, autoencoder_lr],
+            epochs=num_epochs,
+            steps_per_epoch=train_num_episode,
+            pct_start=0.1,  # Warmup for first 10%
+            div_factor=25,  # Initial lr = max_lr/25
+            final_div_factor=1e8,  # Final lr = initial_lr/10000
+            anneal_strategy='cos'
+        )
+
     
     def update_encoder(self, support_set, query_set, device):
         self.autoencoder.train()
@@ -74,6 +104,7 @@ class PrototypicalAutoencoderNetwork(PrototypicalNetwork):
         self.autoencoder.optimizer.zero_grad()
         loss.backward()
         self.autoencoder.optimizer.step()
+        self.autoencoder.scheduler.step()
 
     
     def eval_model(self, way, shot, query, num_episode, data_loader, optimizer, metric, criterion: nn.modules.loss, device, mode, output_path, epoch=None):
@@ -136,7 +167,11 @@ class PrototypicalAutoencoderNetwork(PrototypicalNetwork):
                                        way= test_way, shot= test_shot, query=test_query, mode='test')
         
         
-        self.init_encoder_optimizer(autoencoder_lr=autoencoder_lr, autoencoder_weight_decay= autoencoder_weight_decay)
+        self.init_encoder_optimizer(autoencoder_lr=autoencoder_lr,
+                                    autoencoder_weight_decay= autoencoder_weight_decay,
+                                    train_num_episode= train_num_episode,
+                                    num_epochs= epochs)
+    
         for epoch in range(1, epochs+1,):
             # print("aaa")
             self.train()
