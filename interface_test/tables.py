@@ -62,7 +62,7 @@ def interface_table(rows):
             L.append("%s & %s & -- & -- \\\\" % (name, _cell(by["ridge_slot_" + o])))
     L += ["\\bottomrule", "\\end{tabular}", "\\vspace{1ex}", "",
           "Test accuracy (\\%) over 10,000 fixed test episodes, mean $\\pm$ standard deviation over three seeds; in brackets, the mean "
-          "change from the learner's own baseline over the same seeds. Every row of a seed starts from the same weights and sees the same episodes. "
+          "change from the learner's own baseline over the same seeds. Every row of a seed starts from the same weights and sees the same episodes (the equal-time row: for its first 20{,}000). "
           "One $\\lambda$ is used for all slot rows and nothing is tuned per objective. The pixel-sum loss is the pixel-mean loss "
           "multiplied by 27{,}648. Equal GPU time is the GPU time of the slot with averaged reconstruction.", "\\end{table}"]
     return "\n".join(L) + "\n"
@@ -83,7 +83,7 @@ def cost_table(cost):
                  r["gmac_forward_per_image"], r["peak_mem_gb"], r["ms_median"], r["ms_median"] / b["ms_median"]))
     L += ["\\bottomrule", "\\end{tabular}", "\\vspace{1ex}", "",
           "Encoder: %.2fM parameters. Forward multiply-accumulates (encoder, head and, for rotation, the second encoder pass); "
-          "median time of 200 episodes on one NVIDIA RTX 4090, without data loading. Test-time cost is that of the base learner in every row "
+          "median time of 200 episodes on one NVIDIA RTX 4090, without episode sampling and augmentation. Test-time cost is that of the base learner in every row "
           "(%.2f GMAC per image)." % (b["params_encoder"] / 1e6, b["gmac_inference_per_image"]), "\\end{table}"]
     return "\n".join(L) + "\n"
 
