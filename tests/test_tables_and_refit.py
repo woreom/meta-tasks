@@ -104,3 +104,61 @@ def test_headline_numbers_are_derived_from_rows_and_contrasts():
     assert h["sum_w1_units_change"] == pytest.approx(by["pn_sum_w1_rec_sum"]["mean"] - by["pn_sum_w1_rec_mean"]["mean"])
     assert h["slot_above_sum"] == 2 and h["slot_pairs"] == 3
     assert h["verdicts_slot"]["within"] == 4
+
+
+def test_interval_table_prints_every_paired_interval_and_reading():
+    rows = _rows()
+    for k, r in enumerate(rows):
+        r["delta_ci"] = 1.5 + k / 100
+        r["verdict"] = ("within", "worse", "inconclusive")[k % 3]
+    con = [dict(objective=r["objective"], w=r["w"], slot_minus_sum=-2.0 - k / 100, ci=0.5 + k / 100, slot_minus_sum_per_seed=[0.0] * 3)
+           for k, r in enumerate(x for x in rows if x["attach"] == "sum")]
+    tex = TB.interval_table(rows, con)
+    for r in rows:
+        if r["name"].endswith("_base"):
+            continue  # a baseline has no change from itself
+        line = [l for l in tex.splitlines() if l.startswith(TB.row_label(r) + " &")]
+        assert len(line) == 1, TB.row_label(r)
+        cells = [c.strip(" \\") for c in line[0].split("&")]
+        assert "%.2f" % abs(r["delta"]) in cells[1] and "%.2f" % r["delta_ci"] in cells[1]
+        assert ("-" in cells[1]) == (r["delta"] < 0)
+        assert cells[2] == r["verdict"]
+        if r["attach"] == "sum":
+            c = [x for x in con if x["objective"] == r["objective"] and x["w"] == r["w"]][0]
+            assert "%.2f" % abs(c["slot_minus_sum"]) in cells[3] and "%.2f" % c["ci"] in cells[3] and "-" in cells[3]
+        else:
+            assert cells[3] == "--"
+    assert "\\label{sup:intervals}" in tex and tex.count("\\revfloat") == 1
+
+
+def test_row_labels_are_unique():
+    labels = [TB.row_label(r) for r in _rows()]
+    assert len(set(labels)) == len(labels)
+
+
+def test_headline_gives_ranges_over_the_losses_of_ordinary_scale():
+    rows = _rows()
+    by = {r["name"]: r for r in rows}
+    con = [dict(objective="rotation", w=1.0, slot_minus_sum=-0.2, ci=0.2, slot_minus_sum_per_seed=[-0.2] * 3)]
+    h = TB.headline(rows, con)
+    for t in ("sum_w1", "sum_w0p01"):
+        d = [by["pn_%s_%s" % (t, o)]["delta"] for o in ("rec_mean", "rotation", "arcface")]
+        assert h[t + "_ordinary_min"] == pytest.approx(min(d)) and h[t + "_ordinary_max"] == pytest.approx(max(d))
+
+
+def test_headline_gives_the_early_and_late_change_of_the_weighted_arcface_sum():
+    rows = _rows()
+    by = {r["name"]: r for r in rows}
+    by["pn_sum_w1_arcface"]["val"] = {"500": 31.0, "2000": 1.0, "10000": 1.0, "20000": 40.0}
+    h = TB.headline(rows, [dict(objective="rotation", w=1.0, slot_minus_sum=0.0, ci=0.0, slot_minus_sum_per_seed=[0.0] * 3)])
+    assert h["arcface_sum_w1_minus_base_val_500"] == pytest.approx(31.0 - by["pn_base"]["val"]["500"])
+    assert h["arcface_sum_w1_minus_base_val_20000"] == pytest.approx(40.0 - by["pn_base"]["val"]["20000"])
+
+
+def test_refit_summary_is_the_mean_over_seeds_and_the_paired_difference_from_the_baseline():
+    rec = [dict(arm=a, seed=s, objective="rec_mean", held_out_loss=v + s / 10, held_out_accuracy=0.0)
+           for a, v in (("pn_base", 1.0), ("pn_slot_rec_mean", 0.7)) for s in (0, 1, 2)]
+    s = TB.refit_summary(rec)
+    assert s["pn_slot_rec_mean"]["rec_mean"]["loss"] == pytest.approx(0.8)
+    assert s["pn_slot_rec_mean"]["rec_mean"]["minus_base"] == pytest.approx(-0.3)
+    assert s["pn_slot_rec_mean"]["rec_mean"]["minus_base_ci"] == pytest.approx(0.0, abs=1e-9)
