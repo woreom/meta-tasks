@@ -11,7 +11,7 @@ episodes:
   shots: [1, 5]
   query: 15
   train: 50000
-  val: 600                      # NEW: my choice. Fixed, seeded, all distinct
+  val: 2000                     # NEW: my choice. Fixed, seeded, all distinct
   test: 10000                   # count from the paper; NEW: fixed, seeded, all distinct, never derived from the class count
 
 run:
@@ -43,4 +43,7 @@ interface_test:                 # NEW: the one run batch in PLAN.md
   head_lr: 1.0e-4
   sum_weights: [1.0, 0.01]
   objectives: [rec_mean, rec_sum, rotation, arcface]
+  ridge_objectives: [rec_mean, rotation, arcface]
+  equal_time_episodes: null     # set from interface_test/cost.py before the run
+  diag_every: 250
   freeze_bn_stats_in_aux_pass: true
