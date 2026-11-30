@@ -47,11 +47,11 @@ def interface_table(rows):
     L = ["\\begin{table}[htbp]\\revfloat", "\\centering",
          "\\caption{\\rev{Interface experiment on MiniImageNet, 5-way 5-shot: the same auxiliary loss attached through the "
          "Meta-Task slot or through a conventional weighted sum.}}", "\\label{tab:interface}",
-         "\\setlength{\\tabcolsep}{4pt}", "\\resizebox{\\linewidth}{!}{%", "\\begin{tabular}{l|ccc}", "\\toprule",
-         "Auxiliary objective & Slot & " + " & ".join("Weighted sum, %s" % _w(by["pn_%s_rec_mean" % t]["w"]) for t in SUMS) + " \\\\", "\\midrule",
+         "\\footnotesize", "\\setlength{\\tabcolsep}{3pt}", "\\begin{tabular}{l|ccc}", "\\toprule",
+         " & & \\multicolumn{2}{c}{Weighted sum} \\\\", "Auxiliary objective & Slot & " + " & ".join(_w(by["pn_%s_rec_mean" % t]["w"]) for t in SUMS) + " \\\\", "\\midrule",
          "\\multicolumn{4}{l}{Prototypical Networks} \\\\",
          "None (%s episodes) & \\multicolumn{3}{c}{%s} \\\\" % (_n(by["pn_base"]["episodes"]), _cell(by["pn_base"], False)),
-         "None, GPU time of the reconstruction slot (%s episodes) & \\multicolumn{3}{c}{%s} \\\\" % (
+         "None, equal GPU time (%s episodes) & \\multicolumn{3}{c}{%s} \\\\" % (
              _n(by["pn_base_equal_time"]["episodes"]), _cell(by["pn_base_equal_time"]))]
     for o, name in OBJ:
         L.append("%s & %s \\\\" % (name, " & ".join(_cell(by["pn_%s_%s" % (t, o)]) for t in ("slot",) + SUMS)))
@@ -60,11 +60,11 @@ def interface_table(rows):
     for o, name in OBJ:
         if "ridge_slot_" + o in by:
             L.append("%s & %s & -- & -- \\\\" % (name, _cell(by["ridge_slot_" + o])))
-    L += ["\\bottomrule", "\\end{tabular}}", "\\vspace{1ex}", "",
+    L += ["\\bottomrule", "\\end{tabular}", "\\vspace{1ex}", "",
           "Test accuracy (\\%) over 10,000 fixed test episodes, mean $\\pm$ standard deviation over three seeds; in brackets, the mean "
           "change from the learner's own baseline over the same seeds. Every row of a seed starts from the same weights and sees the same episodes. "
           "One $\\lambda$ is used for all slot rows and nothing is tuned per objective. The pixel-sum loss is the pixel-mean loss "
-          "multiplied by 27{,}648.", "\\end{table}"]
+          "multiplied by 27{,}648. Equal GPU time is the GPU time of the slot with averaged reconstruction.", "\\end{table}"]
     return "\n".join(L) + "\n"
 
 
