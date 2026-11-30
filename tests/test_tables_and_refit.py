@@ -76,3 +76,31 @@ def test_refit_uses_the_same_fresh_head_for_every_encoder():
     a = R.fresh_objective(M.build_encoder("test", 0), "rec_mean", 96, "test", seed=5).head.state_dict()
     b = R.fresh_objective(M.build_encoder("test", 1), "rec_mean", 96, "test", seed=5).head.state_dict()
     assert all(torch.equal(a[k], b[k]) for k in a)
+
+
+def test_curve_table_numbers_come_from_the_validation_records():
+    rows = _rows()
+    for k, r in enumerate(rows):
+        r["val"] = {e: v + k / 100 for e, v in r["val"].items()}
+        r["diag"] = dict(gnorm_ratio=0.1234, step_ratio=0.0456, aux_step_max=2e-6)
+    tex = TB.curve_table(rows)
+    nums = set(re.findall(r"\d+\.\d\d", tex))
+    want = {"%.2f" % v for r in rows for v in r["val"].values()} | {"0.12", "0.05", "%.2f" % 0.0456, "%.2f" % 0.1234}
+    assert nums <= want
+    for name in ("pn_base", "pn_slot_arcface", "ridge_slot_arcface"):
+        r = [x for x in rows if x["name"] == name][0]
+        assert all("%.2f" % v in tex for v in r["val"].values())
+    assert "\\label{sup:curves}" in tex
+
+
+def test_headline_numbers_are_derived_from_rows_and_contrasts():
+    rows = _rows()
+    con = [dict(objective=o, w=w, slot_minus_sum=d, ci=0.2, slot_minus_sum_per_seed=[d] * 3)
+           for o, w, d in (("rec_sum", 1.0, 10.0), ("rec_sum", 0.01, 4.0), ("rotation", 1.0, -0.2))]
+    h = TB.headline(rows, con)
+    by = {r["name"]: r for r in rows}
+    assert h["slot_min"] == pytest.approx(min(by["pn_slot_" + o]["delta"] for o in ("rec_mean", "rec_sum", "rotation", "arcface")))
+    assert h["slot_units_change"] == pytest.approx(by["pn_slot_rec_sum"]["mean"] - by["pn_slot_rec_mean"]["mean"])
+    assert h["sum_w1_units_change"] == pytest.approx(by["pn_sum_w1_rec_sum"]["mean"] - by["pn_sum_w1_rec_mean"]["mean"])
+    assert h["slot_above_sum"] == 2 and h["slot_pairs"] == 3
+    assert h["verdicts_slot"]["within"] == 4
