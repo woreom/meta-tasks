@@ -45,6 +45,6 @@ interface_test:                 # NEW: the one run batch in PLAN.md
   objectives: [rec_mean, rec_sum, rotation, arcface]
   ridge_objectives: [rec_mean, rotation, arcface]
   equal_time_matches: pn_slot_rec_mean   # rule: mean GPU time per training episode incl. sampling and augmentation, idle GPU
-  equal_time_episodes: null     # set from interface_test/cost.py before the run
+  equal_time_episodes: 52600    # interface_test/cost.py, 29 Nov 2026, idle RTX 4090: 55.1 vs 20.9 ms per episode; set before the run
   diag_every: 250
   freeze_bn_stats_in_aux_pass: true
