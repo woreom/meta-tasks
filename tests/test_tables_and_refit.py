@@ -162,3 +162,9 @@ def test_refit_summary_is_the_mean_over_seeds_and_the_paired_difference_from_the
     assert s["pn_slot_rec_mean"]["rec_mean"]["loss"] == pytest.approx(0.8)
     assert s["pn_slot_rec_mean"]["rec_mean"]["minus_base"] == pytest.approx(-0.3)
     assert s["pn_slot_rec_mean"]["rec_mean"]["minus_base_ci"] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_tables_with_the_caption_on_top_are_not_scaled():
+    """sn-jnl.cls cannot compile \\resizebox below a caption, so these tables must fit by themselves."""
+    tex = TB.interface_table(_rows())
+    assert tex.index("\\caption") < tex.index("\\begin{tabular}") and "\\resizebox" not in tex
