@@ -34,7 +34,7 @@ def interface_table(rows):
          "Auxiliary objective & Slot & " + " & ".join("Weighted sum, %s" % _w(by["pn_%s_rec_mean" % t]["w"]) for t in SUMS) + " \\\\", "\\midrule",
          "\\multicolumn{4}{l}{Prototypical Networks} \\\\",
          "None (%s episodes) & \\multicolumn{3}{c}{%s} \\\\" % (_n(by["pn_base"]["episodes"]), _cell(by["pn_base"], False)),
-         "None, GPU time of the slot (%s episodes) & \\multicolumn{3}{c}{%s} \\\\" % (
+         "None, GPU time of the reconstruction slot (%s episodes) & \\multicolumn{3}{c}{%s} \\\\" % (
              _n(by["pn_base_equal_time"]["episodes"]), _cell(by["pn_base_equal_time"]))]
     for o, name in OBJ:
         L.append("%s & %s \\\\" % (name, " & ".join(_cell(by["pn_%s_%s" % (t, o)]) for t in ("slot",) + SUMS)))

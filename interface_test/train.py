@@ -1,10 +1,13 @@
 """Train one arm for one seed and write one JSON record."""
 import argparse
+import fcntl
+import gc
 import hashlib
 import json
 import os
 import subprocess
 import time
+import traceback
 
 import numpy as np
 import torch
@@ -71,6 +74,18 @@ def _commit():
     return r.stdout.decode().strip() + ("-dirty" if d.stdout.strip() else "")
 
 
+def _code_hash():
+    """Hash of the files that decide a training result; taken at import, i.e. of the code that actually runs."""
+    here, h = os.path.dirname(os.path.abspath(__file__)), hashlib.sha256()
+    for f in ("attach", "config", "data", "evaluate", "learners", "models", "objectives", "train"):
+        with open(os.path.join(here, f + ".py"), "rb") as fh:
+            h.update(fh.read())
+    return h.hexdigest()[:16]
+
+
+CODE, COMMIT = _code_hash(), _commit()
+
+
 def run(cfg, arm, seed, data, out, device, log=None):
     device = torch.device(device)
     ep, t = cfg["episodes"], cfg["interface_test"]
@@ -109,7 +124,7 @@ def run(cfg, arm, seed, data, out, device, log=None):
     acc, ci = E.mean_ci(per)
     rec = dict(arm=arm, seed=seed, episodes=n, val=val, selected_episode=select(val)["episode"],
                test=dict(acc=acc, ci=ci, episodes=len(per)), diagnostics=diag, wall_seconds=wall,
-               git_commit=_commit(), torch=torch.__version__, device=str(device), config=cfg)
+               git_commit=COMMIT, code=CODE, torch=torch.__version__, device=str(device), config=cfg)
     np.save(stem + "_test_acc.npy", per)
     torch.save(dict(enc=best["enc"], learner=best["learner"]), stem + ".pt")
     with open(stem + ".json.tmp", "w") as f:
@@ -118,36 +133,65 @@ def run(cfg, arm, seed, data, out, device, log=None):
     return json.load(open(stem + ".json"))
 
 
-def main():
-    """Worker: take every (seed, arm) job assigned to this worker that has no JSON yet."""
+def _made_here(old, cfg, arm):
+    strip = lambda c: {k: ({p: q for p, q in v.items() if p != "equal_time_episodes"} if k == "interface_test" else v)
+                       for k, v in json.loads(json.dumps(c)).items()}
+    return old.get("code") == CODE and strip(old["config"]) == strip(cfg) and old["episodes"] == C.episodes_for(cfg, arm)
+
+
+def main(argv=None):
+    """Worker: take every (seed, arm) job that has no JSON yet. Several workers may share one folder."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/mini_imagenet.yaml")
     ap.add_argument("--out", required=True)
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--arms", nargs="*")
     ap.add_argument("--seeds", nargs="*", type=int)
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     cfg = C.load(a.config)
+    os.makedirs(a.out, exist_ok=True)
+    seeds = a.seeds if a.seeds else cfg["run"]["seeds"]
+    arms = [x for x in C.arms(cfg) if not a.arms or x["name"] in a.arms]
+    for arm in arms:  # configuration errors stop the worker here, before any work
+        C.val_points(cfg, arm)
+        for seed in seeds:
+            p = os.path.join(a.out, "%s_s%d.json" % (arm["name"], seed))
+            if os.path.exists(p) and not _made_here(json.load(open(p)), cfg, arm):
+                raise SystemExit("%s was made by other code or another config; use a new --out" % p)
     torch.backends.cudnn.benchmark = True
     log = lambda s: print(time.strftime("%H:%M:%S"), s, flush=True)
     data = {s: D.load_split(cfg["dataset"]["root"], s).to(a.device) for s in ("train", "val", "test")}
-    os.makedirs(a.out, exist_ok=True)
-    arms = [x for x in C.arms(cfg) if not a.arms or x["name"] in a.arms]
-    for seed in (a.seeds if a.seeds else cfg["run"]["seeds"]):
+    failed = 0
+    for seed in seeds:
         for arm in arms:
             stem = os.path.join(a.out, "%s_s%d" % (arm["name"], seed))
-            if os.path.exists(stem + ".json"):
+            done = lambda: os.path.exists(stem + ".json") or os.path.exists(stem + ".failed")
+            if done():
                 continue
-            try:  # whoever creates the lock owns the job
-                os.close(os.open(stem + ".lock", os.O_CREAT | os.O_EXCL))
-            except FileExistsError:
+            lock = open(stem + ".lock", "w")
+            try:  # a kernel lock: released however the process ends
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                lock.close()
                 continue
             try:
-                r = run(cfg, arm, seed, data, a.out, a.device, log)
-                log("DONE %s s%d test %.2f +- %.2f (%.0f s)" % (arm["name"], seed, r["test"]["acc"], r["test"]["ci"], r["wall_seconds"]))
+                if not done():
+                    r = run(cfg, arm, seed, data, a.out, a.device, log)
+                    log("DONE %s s%d test %.2f +- %.2f (%.0f s)" % (
+                        arm["name"], seed, r["test"]["acc"], r["test"]["ci"], r["wall_seconds"]))
+            except Exception:
+                failed += 1
+                with open(stem + ".failed", "w") as f:
+                    f.write(time.strftime("%F %T ") + a.device + "\n" + traceback.format_exc())
+                log("FAILED %s s%d\n%s" % (arm["name"], seed, traceback.format_exc()))
             finally:
-                os.remove(stem + ".lock")
+                lock.close()
+            if a.device.startswith("cuda"):
+                gc.collect()
+                torch.cuda.empty_cache()
+                torch.zeros(1, device=a.device).item()  # a dead CUDA context must end the worker, not skip jobs
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
