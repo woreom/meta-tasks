@@ -1,0 +1,32 @@
+# tieredImageNet. Values come from the paper unless marked NEW. Every run setting lives here, nothing is hard-coded.
+dataset:
+  name: tieredImageNet
+  root: /home/woreom/datasets/tiered_imagenet
+  classes: {train: 351, val: 97, test: 160}
+  images_per_class: null   # varies by class
+  image_size: 84
+
+episodes:
+  way: 5
+  shots: [1, 5]
+  query: 15
+  train: 50000
+  val: 600                      # NEW: my choice. Fixed, seeded, all distinct
+  test: 10000                   # count from the paper; NEW: fixed, seeded, all distinct, never derived from the class count
+
+run:
+  seeds: [0, 1, 2]              # NEW: my choice
+  select_on: val                # NEW: my choice
+
+learners:
+  pn:
+    backbone: resnet18
+    optimizer: {name: Adam, lr: 1.0e-4}
+    meta_task_lr: 1.0e-6
+  metaoptnet:                   # paper, Supplementary settings table
+    backbone: resnet12
+    episodes_per_batch: 6
+    train_shot: 10
+    train_query: 6
+    test_query: 10
+    meta_task_lr: 1.0e-6
