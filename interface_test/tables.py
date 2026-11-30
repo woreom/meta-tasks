@@ -71,14 +71,62 @@ def cost_table(cost):
     return "\n".join(L) + "\n"
 
 
+CURVE = ("500", "2000", "10000", "20000")
+
+
+def curve_table(rows):
+    """Validation accuracy along training, with the typical size of the auxiliary gradient and step."""
+    L = ["\\begin{table}[htbp]\\revfloat", "\\centering", "\\resizebox{\\linewidth}{!}{%",
+         "\\begin{tabular}{l|cccc|cc}", "\\hline",
+         "Row & %s & $\\|g_{\\mathcal M}\\|/\\|g_{\\mathcal T}\\|$ & step ratio \\\\" % " & ".join(_n(e) for e in CURVE), "\\hline"]
+    names = {"none": "none", "rec_mean": "reconstruction, mean", "rec_sum": "reconstruction, sum", "rotation": "rotation", "arcface": "ArcFace"}
+    for r in rows:
+        if r["name"].endswith("equal_time"):
+            continue
+        att = "" if r["attach"] == "none" else ", slot" if r["attach"] == "slot" else ", sum, " + _w(r["w"])
+        f = lambda v: "--" if v is None else "%.2f" % v
+        g = r["diag"]["gnorm_ratio"]
+        L.append("%s, %s%s & %s & %s & %s \\\\" % ({"pn": "PN", "ridge": "Ridge"}[r["learner"]], names[r["objective"]], att,
+                 " & ".join("%.2f" % r["val"][e] for e in CURVE), f(g) if g is None or g < 100 else "%d" % round(g), f(r["diag"]["step_ratio"])))
+    L += ["\\hline", "\\end{tabular}}", "\\vspace{1mm}",
+          "\\caption{\\rev{Interface experiment: validation accuracy (\\%) after the given number of training episodes, mean over three seeds. "
+          "The last two columns are medians over training: the norm of the auxiliary gradient relative to the learner's, and, for the slot, "
+          "the size of the auxiliary step relative to the learner's step.}}", "\\label{sup:curves}", "\\end{table}"]
+    return "\n".join(L) + "\n"
+
+
+def headline(rows, contrasts):
+    """The numbers quoted in the text."""
+    by = {r["name"]: r for r in rows}
+    slot = [by["pn_slot_" + o] for o, _ in OBJ]
+    ridge = [r for r in rows if r["name"].startswith("ridge_slot")]
+    count = lambda rs: {v: sum(r["verdict"] == v for r in rs) for v in ("within", "worse", "inconclusive")}
+    d = lambda t: by["pn_%s_rec_sum" % t]["mean"] - by["pn_%s_rec_mean" % t]["mean"]
+    out = dict(slot_min=min(r["delta"] for r in slot), slot_max=max(r["delta"] for r in slot), verdicts_slot=count(slot),
+               ridge_min=min(r["delta"] for r in ridge), ridge_max=max(r["delta"] for r in ridge), verdicts_ridge=count(ridge),
+               slot_units_change=d("slot"), slot_above_sum=sum(c["slot_minus_sum"] > 0 for c in contrasts), slot_pairs=len(contrasts),
+               pn_base=by["pn_base"]["mean"], pn_equal_time=by["pn_base_equal_time"]["mean"],
+               slot_rec_minus_equal_time=by["pn_slot_rec_mean"]["mean"] - by["pn_base_equal_time"]["mean"])
+    for t in SUMS:
+        rs = [by["pn_%s_%s" % (t, o)] for o, _ in OBJ]
+        out.update({t + "_min": min(r["delta"] for r in rs), t + "_max": max(r["delta"] for r in rs), "verdicts_" + t: count(rs),
+                    t + "_units_change": d(t)})
+    for e in ("500", "20000"):
+        out["arcface_minus_base_val_" + e] = by["pn_slot_arcface"]["val"][e] - by["pn_base"]["val"][e]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", required=True)
     ap.add_argument("--cost", required=True)
     ap.add_argument("--dest", required=True)
     a = ap.parse_args()
-    open(a.dest + "/tab_interface.tex", "w").write(interface_table(S.rows(a.runs, [0, 1, 2])))
-    open(a.dest + "/tab_cost.tex", "w").write(cost_table(json.load(open(a.cost))))
+    r = S.rows(a.runs, [0, 1, 2])
+    for name, tex in (("tab_interface", interface_table(r)), ("tab_cost", cost_table(json.load(open(a.cost)))), ("tab_curves", curve_table(r))):
+        with open("%s/%s.tex" % (a.dest, name), "w") as f:
+            f.write(tex)
+    print(json.dumps(headline(r, S.contrasts(r)), indent=1))
 
 
 if __name__ == "__main__":
