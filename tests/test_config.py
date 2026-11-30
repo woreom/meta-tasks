@@ -54,3 +54,8 @@ def test_equal_time_episodes_must_be_set_before_running():
     arm = [a for a in C.arms(cfg) if a["name"] == "pn_base_equal_time"][0]
     with pytest.raises(ValueError):
         C.episodes_for(cfg, arm)
+
+
+def test_equal_time_rule_is_named_in_the_config():
+    cfg = C.load(os.path.join(ROOT, "configs", "mini_imagenet.yaml"))
+    assert cfg["interface_test"]["equal_time_matches"] == "pn_slot_rec_mean"

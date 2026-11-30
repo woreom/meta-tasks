@@ -20,3 +20,9 @@ def test_resnet18_encoder_and_decoder_sizes():
     enc = M.build_encoder("resnet18", seed=0)
     dec = M.build_decoder("resnet18", seed=0)
     assert K.params(enc) == 11176512 and K.params(dec) == 11180736
+
+
+def test_equal_time_episodes_follow_the_named_arm_and_include_data_time():
+    rows = [dict(name="pn_base", ms_episode_mean=20.0), dict(name="pn_slot_rec_mean", ms_episode_mean=50.0),
+            dict(name="pn_slot_rotation", ms_episode_mean=90.0)]
+    assert K.equal_time(rows, "pn_slot_rec_mean", 20000) == 50000

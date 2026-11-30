@@ -14,7 +14,7 @@ def _rows():
     out = []
     def add(name, learner, attach, objective, w=None, mean=50.0, sd=0.5, delta=0.0, episodes=20000):
         out.append(dict(name=name, learner=learner, attach=attach, objective=objective, w=w, mean=mean, sd=sd, delta=delta,
-                        episodes=episodes, within_margin=delta >= -1, per_seed=[mean] * 3, delta_per_seed=[delta] * 3,
+                        episodes=episodes, verdict='within', delta_ci=0.3, per_seed=[mean] * 3, delta_per_seed=[delta] * 3,
                         val={"500": 30.1, "2000": 35.2, "10000": 45.3, "20000": 50.4}, diag=dict(gnorm_ratio=0.1, step_ratio=0.02)))
     add("pn_base", "pn", "none", "none", mean=51.23)
     add("pn_base_equal_time", "pn", "none", "none", mean=54.56, delta=3.33, episodes=56000)
