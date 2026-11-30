@@ -168,3 +168,12 @@ def test_tables_with_the_caption_on_top_are_not_scaled():
     """sn-jnl.cls cannot compile \\resizebox below a caption, so these tables must fit by themselves."""
     tex = TB.interface_table(_rows())
     assert tex.index("\\caption") < tex.index("\\begin{tabular}") and "\\resizebox" not in tex
+
+
+def test_table_notes_state_the_exceptions():
+    note = TB.interface_table(_rows())
+    assert "for its first 20{,}000" in note  # the equal-time row trains longer than the others
+    cost = dict(rows=[dict(name=n, ms_median=10.0, peak_mem_gb=1.0, params_encoder=1, params_head=h, gmac_forward_per_image=0.1, gmac_inference_per_image=0.1)
+                      for n, h in [("pn_base", 0)] + [("pn_%s_%s" % (t, o), 1) for o in ("rec_mean", "rotation", "arcface") for t in ("slot", "sum_w1")]])
+    tex = TB.cost_table(cost)
+    assert "without episode sampling and augmentation" in tex and "data loading" not in tex
